@@ -10,6 +10,7 @@ router.post("/login", userController.login);
 router.get("/user", auth, userController.getUsers);
 router.get("/account", auth, userController.getAccount);
 router.get("/products", auth, productController.getProducts);
+router.get("/products/ranking", auth, productController.getRankingProducts);
 router.get("/products/:slug", auth, productController.getProductBySlug);
 
 module.exports = router;

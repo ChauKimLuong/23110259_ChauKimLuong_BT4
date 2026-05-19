@@ -1,10 +1,21 @@
-import { FireOutlined, SearchOutlined, ShoppingOutlined, StarFilled } from "@ant-design/icons";
+import {
+  EyeOutlined,
+  FireOutlined,
+  LeftOutlined,
+  RightOutlined,
+  SearchOutlined,
+  ShoppingOutlined,
+  StarFilled
+} from "@ant-design/icons";
 import { Button, Checkbox, Empty, Input, Select, Slider, Spin, Tag, message } from "antd";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { useAuth } from "../components/context/auth.context";
 import { formatCurrency, getCategoryName } from "../data/products";
-import { getProductsAPI } from "../util/api";
+import { getProductsAPI, getRankingProductsAPI } from "../util/api";
+
+const PAGE_SIZE = 6;
+const RANKING_PAGE_SIZE = 5;
 
 const priceMarks = {
   0: "0",
@@ -55,14 +66,72 @@ const ProductCard = ({ product, categories }) => (
   </Link>
 );
 
+const RankingSection = ({ title, icon, data, page, onPageChange, metric }) => {
+  const totalPages = Math.max(Math.ceil((data.meta.total || 0) / RANKING_PAGE_SIZE), 1);
+
+  return (
+    <section className="mx-auto w-full max-w-7xl px-4 py-6 lg:px-8">
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <div>
+          <p className="text-sm font-bold uppercase text-red-600">Top 10</p>
+          <h2 className="flex items-center gap-2 text-2xl font-extrabold text-slate-950">
+            {icon} {title}
+          </h2>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-sm font-bold text-slate-500">
+            {page}/{totalPages}
+          </span>
+          <Button
+            aria-label="Trang trước"
+            icon={<LeftOutlined />}
+            disabled={!data.meta.hasPrevPage}
+            onClick={() => onPageChange(page - 1)}
+          />
+          <Button
+            aria-label="Trang sau"
+            icon={<RightOutlined />}
+            disabled={!data.meta.hasNextPage}
+            onClick={() => onPageChange(page + 1)}
+          />
+        </div>
+      </div>
+
+      <div className="flex gap-4 overflow-hidden">
+        {data.products.map((product, index) => (
+          <Link
+            className="min-w-[220px] flex-1 rounded-lg border border-slate-200 bg-white p-3 shadow-sm transition hover:shadow-md"
+            key={product.id}
+            to={`/products/${product.slug}`}
+          >
+            <div className="relative overflow-hidden rounded-md">
+              <img className="h-32 w-full object-cover" src={product.images[0]} alt={product.name} />
+              <span className="absolute left-2 top-2 rounded bg-slate-950 px-2 py-1 text-xs font-extrabold text-white">
+                #{(page - 1) * RANKING_PAGE_SIZE + index + 1}
+              </span>
+            </div>
+            <h3 className="mt-3 line-clamp-2 font-extrabold text-slate-950">{product.name}</h3>
+            <p className="mt-1 text-sm font-semibold text-slate-500">
+              {metric === "views" ? `${product.viewCount} lượt xem` : `Đã bán ${product.sold}`}
+            </p>
+            <p className="mt-2 font-extrabold text-red-600">{formatCurrency(product.price)}</p>
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+};
+
 const Home = () => {
   const { auth } = useAuth();
+  const loadMoreRef = useRef(null);
   const [keyword, setKeyword] = useState("");
   const [category, setCategory] = useState("all");
   const [priceRange, setPriceRange] = useState([0, 3000000]);
   const [onlyStock, setOnlyStock] = useState(false);
   const [selectedTags, setSelectedTags] = useState([]);
   const [sortBy, setSortBy] = useState("featured");
+  const [page, setPage] = useState(1);
   const [loadingProducts, setLoadingProducts] = useState(false);
   const [storeData, setStoreData] = useState({
     products: [],
@@ -74,14 +143,28 @@ const Home = () => {
       bestSellers: []
     },
     meta: {
-      total: 0
+      total: 0,
+      page: 1,
+      hasMore: false
     }
+  });
+  const [rankingPages, setRankingPages] = useState({
+    bestSelling: 1,
+    mostViewed: 1
+  });
+  const [rankings, setRankings] = useState({
+    bestSelling: { products: [], meta: {} },
+    mostViewed: { products: [], meta: {} }
   });
 
   const categories = useMemo(
     () => [{ id: "all", name: "Tất cả" }, ...storeData.categories],
     [storeData.categories]
   );
+
+  useEffect(() => {
+    setPage(1);
+  }, [category, keyword, onlyStock, priceRange, selectedTags, sortBy]);
 
   useEffect(() => {
     if (!auth.isAuthenticated) {
@@ -99,10 +182,23 @@ const Home = () => {
           maxPrice: priceRange[1],
           inStock: onlyStock,
           tags: selectedTags.join(","),
-          sortBy
+          sortBy,
+          page,
+          limit: PAGE_SIZE
         });
 
-        setStoreData(response.DT);
+        setStoreData((current) => ({
+          ...response.DT,
+          products:
+            page === 1
+              ? response.DT.products
+              : [
+                  ...current.products,
+                  ...response.DT.products.filter(
+                    (product) => !current.products.some((currentProduct) => currentProduct.id === product.id)
+                  )
+                ]
+        }));
       } catch (error) {
         message.error(error?.response?.data?.EM || "Không tải được sản phẩm");
       } finally {
@@ -112,7 +208,59 @@ const Home = () => {
 
     const timer = setTimeout(fetchProducts, 250);
     return () => clearTimeout(timer);
-  }, [auth.isAuthenticated, category, keyword, onlyStock, priceRange, selectedTags, sortBy]);
+  }, [auth.isAuthenticated, category, keyword, onlyStock, page, priceRange, selectedTags, sortBy]);
+
+  useEffect(() => {
+    if (!auth.isAuthenticated) {
+      return;
+    }
+
+    const fetchRankings = async () => {
+      try {
+        const [bestSellingResponse, mostViewedResponse] = await Promise.all([
+          getRankingProductsAPI({
+            type: "best-selling",
+            page: rankingPages.bestSelling,
+            limit: RANKING_PAGE_SIZE
+          }),
+          getRankingProductsAPI({
+            type: "most-viewed",
+            page: rankingPages.mostViewed,
+            limit: RANKING_PAGE_SIZE
+          })
+        ]);
+
+        setRankings({
+          bestSelling: bestSellingResponse.DT,
+          mostViewed: mostViewedResponse.DT
+        });
+      } catch (error) {
+        message.error(error?.response?.data?.EM || "Không tải được top sản phẩm");
+      }
+    };
+
+    fetchRankings();
+  }, [auth.isAuthenticated, rankingPages]);
+
+  useEffect(() => {
+    if (!loadMoreRef.current || !storeData.meta.hasMore || loadingProducts) {
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting) {
+          setPage((currentPage) => currentPage + 1);
+        }
+      },
+      {
+        rootMargin: "240px"
+      }
+    );
+
+    observer.observe(loadMoreRef.current);
+    return () => observer.disconnect();
+  }, [loadingProducts, storeData.meta.hasMore]);
 
   const filteredProducts = storeData.products;
   const promotionProducts = storeData.sections.promotionProducts;
@@ -198,7 +346,25 @@ const Home = () => {
         </div>
       </section>
 
-      <section id="filters" className="mx-auto w-full max-w-7xl px-4 pb-4 lg:px-8">
+      <RankingSection
+        title="Sản phẩm bán chạy nhất"
+        icon={<ShoppingOutlined />}
+        data={rankings.bestSelling}
+        page={rankingPages.bestSelling}
+        metric="sold"
+        onPageChange={(nextPage) => setRankingPages((current) => ({ ...current, bestSelling: nextPage }))}
+      />
+
+      <RankingSection
+        title="Sản phẩm xem nhiều nhất"
+        icon={<EyeOutlined />}
+        data={rankings.mostViewed}
+        page={rankingPages.mostViewed}
+        metric="views"
+        onPageChange={(nextPage) => setRankingPages((current) => ({ ...current, mostViewed: nextPage }))}
+      />
+
+      <section id="filters" className="mx-auto w-full max-w-7xl px-4 pb-4 pt-4 lg:px-8">
         <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
           <div className="grid gap-4 lg:grid-cols-[1.2fr_180px_260px_160px]">
             <Input
@@ -267,10 +433,13 @@ const Home = () => {
       <section id="products" className="mx-auto w-full max-w-7xl px-4 py-8 lg:px-8">
         <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
           <div>
-            <p className="text-sm font-bold uppercase text-red-600">Danh sách sản phẩm</p>
+            <p className="text-sm font-bold uppercase text-red-600">Theo danh mục</p>
             <h2 className="text-3xl font-extrabold text-slate-950">
               {storeData.meta.total} sản phẩm phù hợp
             </h2>
+            <p className="mt-1 text-sm font-semibold text-slate-500">
+              Đang tải {filteredProducts.length}/{storeData.meta.total} sản phẩm bằng lazy loading
+            </p>
           </div>
           <div className="flex flex-wrap gap-2">
             {storeData.categories.map((item) => (
@@ -286,15 +455,15 @@ const Home = () => {
           </div>
         </div>
 
-        {loadingProducts ? (
-          <div className="grid rounded-lg border border-slate-200 bg-white py-14">
-            <Spin />
-          </div>
-        ) : filteredProducts.length > 0 ? (
+        {filteredProducts.length > 0 ? (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {filteredProducts.map((product) => (
               <ProductCard product={product} categories={storeData.categories} key={product.id} />
             ))}
+          </div>
+        ) : loadingProducts ? (
+          <div className="grid rounded-lg border border-slate-200 bg-white py-14">
+            <Spin />
           </div>
         ) : (
           <div className="rounded-lg border border-slate-200 bg-white py-14">
@@ -314,26 +483,15 @@ const Home = () => {
             </div>
           </div>
         )}
-      </section>
 
-      <section className="mx-auto w-full max-w-7xl px-4 pb-12 lg:px-8">
-        <div className="grid gap-5 lg:grid-cols-3">
-          {bestSellers.map((product) => (
-            <Link
-              className="flex gap-4 rounded-lg border border-slate-200 bg-white p-3 shadow-sm transition hover:shadow-md"
-              key={product.id}
-              to={`/products/${product.slug}`}
-            >
-              <img className="h-24 w-24 rounded-md object-cover" src={product.images[0]} alt={product.name} />
-              <div>
-                <p className="flex items-center gap-1 text-sm font-bold text-red-600">
-                  <ShoppingOutlined /> Best seller
-                </p>
-                <h3 className="mt-1 font-extrabold text-slate-950">{product.name}</h3>
-                <p className="mt-1 text-sm font-semibold text-slate-500">Đã bán {product.sold}</p>
-              </div>
-            </Link>
-          ))}
+        <div ref={loadMoreRef} className="mt-8 grid min-h-16 place-items-center">
+          {loadingProducts && filteredProducts.length > 0 && <Spin />}
+          {!loadingProducts && storeData.meta.hasMore && (
+            <Button onClick={() => setPage((currentPage) => currentPage + 1)}>Tải thêm sản phẩm</Button>
+          )}
+          {!loadingProducts && filteredProducts.length > 0 && !storeData.meta.hasMore && (
+            <span className="text-sm font-semibold text-slate-500">Đã tải hết sản phẩm trong danh mục này</span>
+          )}
         </div>
       </section>
     </main>

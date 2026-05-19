@@ -32,3 +32,9 @@ export const getProductsAPI = (params = {}) => {
 export const getProductDetailAPI = (slug) => {
   return axios.get(`/products/${slug}`);
 };
+
+export const getRankingProductsAPI = (params = {}) => {
+  return axios.get("/products/ranking", {
+    params
+  });
+};

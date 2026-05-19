@@ -36,7 +36,26 @@ const getProductBySlug = async (req, res) => {
   }
 };
 
+const getRankingProducts = async (req, res) => {
+  try {
+    const data = await productService.getRankingProducts(req.query);
+
+    return res.status(200).json({
+      EC: 0,
+      EM: "Get ranking products success",
+      DT: data
+    });
+  } catch (error) {
+    return res.status(error.statusCode || 500).json({
+      EC: -1,
+      EM: error.message || "Server error",
+      DT: null
+    });
+  }
+};
+
 module.exports = {
   getProducts,
+  getRankingProducts,
   getProductBySlug
 };
