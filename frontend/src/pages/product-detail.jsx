@@ -1,12 +1,12 @@
 import { MinusOutlined, PlusOutlined, ShoppingCartOutlined, StarFilled } from "@ant-design/icons";
-import { Button, InputNumber, Spin, Tag, message } from "antd";
+import { Button, Empty, InputNumber, Spin, Tag, message } from "antd";
 import { useEffect, useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { FreeMode, Navigation, Thumbs } from "swiper/modules";
 import { Swiper, SwiperSlide } from "swiper/react";
 import { useAuth } from "../components/context/auth.context";
 import { formatCurrency, getCategoryName } from "../data/products";
-import { getProductDetailAPI } from "../util/api";
+import { addCartItemAPI, getProductDetailAPI } from "../util/api";
 import "swiper/css";
 import "swiper/css/free-mode";
 import "swiper/css/navigation";
@@ -17,7 +17,9 @@ const ProductDetail = () => {
   const { slug } = useParams();
   const [quantity, setQuantity] = useState(1);
   const [thumbsSwiper, setThumbsSwiper] = useState(null);
-  const [loadingProduct, setLoadingProduct] = useState(false);
+  const [loadingProduct, setLoadingProduct] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [addingCart, setAddingCart] = useState(false);
   const [detailData, setDetailData] = useState({
     product: null,
     relatedProducts: [],
@@ -31,12 +33,14 @@ const ProductDetail = () => {
 
     const fetchProduct = async () => {
       setLoadingProduct(true);
+      setLoadError(false);
       setQuantity(1);
 
       try {
         const response = await getProductDetailAPI(slug);
         setDetailData(response.DT);
       } catch (error) {
+        setLoadError(true);
         message.error(error?.response?.data?.EM || "Không tải được chi tiết sản phẩm");
         setDetailData({
           product: null,
@@ -64,12 +68,33 @@ const ProductDetail = () => {
   }
 
   if (!detailData.product) {
-    return <Navigate to="/" replace />;
+    return (
+      <main className="grid min-h-screen place-items-center bg-slate-50 px-4">
+        <div className="w-full max-w-xl rounded-lg border border-slate-200 bg-white p-8 text-center shadow-sm">
+          <Empty description={loadError ? "Không tải được chi tiết sản phẩm" : "Không tìm thấy sản phẩm"} />
+          <Link className="mt-4 inline-block font-bold text-red-600" to="/">
+            Quay lại cửa hàng
+          </Link>
+        </div>
+      </main>
+    );
   }
 
   const { product, relatedProducts, categories } = detailData;
   const increaseQuantity = () => setQuantity((current) => Math.min(current + 1, product.stock));
   const decreaseQuantity = () => setQuantity((current) => Math.max(current - 1, 1));
+  const addToCart = async () => {
+    setAddingCart(true);
+
+    try {
+      await addCartItemAPI(product.id, quantity);
+      message.success("Đã thêm sản phẩm vào giỏ hàng");
+    } catch (error) {
+      message.error(error?.response?.data?.EM || "Không thêm được vào giỏ hàng");
+    } finally {
+      setAddingCart(false);
+    }
+  };
 
   return (
     <main className="min-h-screen bg-slate-50">
@@ -170,6 +195,8 @@ const ProductDetail = () => {
           <Button
             className="mt-6 h-12 rounded-lg bg-slate-950 px-7 text-base font-bold text-white hover:!bg-red-600 hover:!text-white"
             icon={<ShoppingCartOutlined />}
+            loading={addingCart}
+            onClick={addToCart}
             disabled={product.stock === 0}
           >
             Thêm vào giỏ hàng

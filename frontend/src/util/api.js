@@ -38,3 +38,46 @@ export const getRankingProductsAPI = (params = {}) => {
     params
   });
 };
+
+export const getCartAPI = () => {
+  return axios.get("/cart");
+};
+
+export const addCartItemAPI = (productId, quantity = 1) => {
+  return axios.post("/cart/items", {
+    productId,
+    quantity
+  });
+};
+
+export const updateCartItemAPI = (productId, quantity) => {
+  return axios.patch(`/cart/items/${productId}`, {
+    quantity
+  });
+};
+
+export const removeCartItemAPI = (productId) => {
+  return axios.delete(`/cart/items/${productId}`);
+};
+
+export const clearCartAPI = () => {
+  return axios.delete("/cart");
+};
+
+export const checkoutAPI = (payload) => {
+  return axios.post("/orders/checkout", payload);
+};
+
+export const getOrdersAPI = () => {
+  return axios.get("/orders");
+};
+
+export const getOrderDetailAPI = (orderId) => {
+  return axios.get(`/orders/${orderId}`);
+};
+
+export const cancelOrderAPI = (orderId, reason) => {
+  return axios.patch(`/orders/${orderId}/cancel`, {
+    reason
+  });
+};

@@ -1,4 +1,12 @@
-import { LoginOutlined, LogoutOutlined, ShopOutlined, TeamOutlined, UserAddOutlined } from "@ant-design/icons";
+import {
+  HistoryOutlined,
+  LoginOutlined,
+  LogoutOutlined,
+  ShoppingCartOutlined,
+  ShopOutlined,
+  TeamOutlined,
+  UserAddOutlined
+} from "@ant-design/icons";
 import { Button, Layout, Menu } from "antd";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/auth.context";
@@ -15,12 +23,23 @@ const AppHeader = () => {
     navigate("/login");
   };
 
+  const selectedKey = location.pathname.startsWith("/products") ? "/" : location.pathname;
   const menuItems = auth.isAuthenticated
     ? [
         {
           key: "/",
           icon: <ShopOutlined />,
           label: <Link to="/">Cửa hàng</Link>
+        },
+        {
+          key: "/cart",
+          icon: <ShoppingCartOutlined />,
+          label: <Link to="/cart">Giỏ hàng</Link>
+        },
+        {
+          key: "/orders",
+          icon: <HistoryOutlined />,
+          label: <Link to="/orders">Đơn hàng</Link>
         },
         {
           key: "/user",
@@ -43,12 +62,7 @@ const AppHeader = () => {
 
   return (
     <Header className="app-header">
-      <Menu
-        className="app-menu"
-        mode="horizontal"
-        selectedKeys={[location.pathname]}
-        items={menuItems}
-      />
+      <Menu className="app-menu" mode="horizontal" selectedKeys={[selectedKey]} items={menuItems} />
       {auth.isAuthenticated && (
         <div className="header-user">
           <span className="user-name">{auth.user?.name}</span>
